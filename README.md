@@ -29,7 +29,7 @@ flowchart LR
 
     subgraph pg["One PostgreSQL database"]
         raw["Raw tables<br>crimes · orlando_crimes · orange_crimes"]
-        loc["Location tables<br>*_locations · places"]
+        loc["Location tables<br>*_locations · places · street_aliases"]
         lookups["Lookup tables, edited by hand<br>crime_emojis · title_words"]
         views[["Views<br>ucf_crimes_geo · orlando_calls_geo · orange_calls_geo"]]
     end
@@ -65,7 +65,7 @@ flowchart LR
 **One database is the only thing the parts share.** The boxes inside it are groups of tables in the same PostgreSQL database, not separate databases. No part calls another directly, so each can be deployed, restarted or replaced on its own:
 - **Importers** write the raw tables, exactly as each source publishes. They do no geocoding.
 - **Triggers** on the raw tables notify the geocoder whenever rows arrive or a location changes. It places new locations within seconds.
-- **Readers** use the views. The views join each record to its coordinates and the text to show for its location, and they hold every fallback rule.
+- **Readers** use the views. The views join each record to its coordinates and the text to show for its location, so readers never decide which name to show.
 - **Readers also use two lookup tables** for emojis and title casing.
 
 ## Repositories
@@ -74,11 +74,11 @@ flowchart LR
 |---|---|---|
 | [ucfcrimes_db](https://github.com/UCF-Crimes/ucfcrimes_db) | Downloads the daily crime log PDF, parses it by column position and upserts `crimes`. Owns the `crime_emojis` and `title_words` lookup tables. | Nightly, 00:05 |
 | [regional-importer](https://github.com/UCF-Crimes/regional-importer) | Fetches Orlando PD and OCSO active calls and upserts `orlando_crimes` and `orange_crimes`. Daily CSV backup. | Every 10 minutes |
-| [central-florida-geocoder](https://github.com/UCF-Crimes/central-florida-geocoder) | Turns every published location into coordinates from downloaded map data (no online geocoding service). Owns the location tables, `places` and the views. | Always on, woken by triggers; map data refreshed monthly |
+| [central-florida-geocoder](https://github.com/UCF-Crimes/central-florida-geocoder) | Turns every published location into coordinates from downloaded map data (no online geocoding service). Owns the location tables, `places`, `street_aliases` and the views. | Always on, woken by triggers; map data refreshed monthly |
 | [ucfcrimes_social](https://github.com/UCF-Crimes/ucfcrimes_social) | Posts the previous day's UCF cases, with a map image, to Instagram, Facebook, Telegram and X. | Nightly, 00:10 |
 | [ucfcrimes_discord](https://github.com/UCF-Crimes/ucfcrimes_discord) | The Discord bot: slash commands, the daily UCF post and hourly Orlando PD / OCSO lists with heatmaps. | Always on |
 | Website | Public site over the same data. | Coming soon |
-| [UCF-Crimes](https://github.com/UCF-Crimes/UCF-Crimes) | The monolith, which did all of the above until December 2026. | Retired |
+| [UCF-Crimes](https://github.com/UCF-Crimes/UCF-Crimes) | The monolith, which did all of the above until December 2026. | Archived |
 | [UCF-Crimes-Discord](https://github.com/UCF-Crimes/UCF-Crimes-Discord) | The original 2023 Discord bot. | Archived |
 
 ## How a UCF report flows
