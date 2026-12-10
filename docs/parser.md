@@ -9,7 +9,7 @@ Long values wrap onto extra lines inside their own column, and a row can continu
 
 ## How it's parsed now
 
-`crime_log.py` (identical in the monolith and `ucfcrimes_db`) uses pypdf's layout mode, which keeps every value at its column's horizontal position:
+`crime_log.py` (in `ucfcrimes_db`) uses pypdf's layout mode, which keeps every value at its column's horizontal position:
 
 1. On each page, find the header line and record where each column starts. Positions shift by a character or two between pages, so they're read per page.
 2. A line whose first value sits in the Case # column and looks like a case number starts a new row.
@@ -36,4 +36,4 @@ About 300 stored rows were affected; they were repaired in December 2026.
 
 **Lesson:** the log's layout and vocabulary change without notice. Parse by structure, take values as printed, and log every row that can't be read.
 
-The old parser is kept in the monolith as `loadcrimes_legacy.py`, a manual fallback if the column parser can't read a future PDF.
+The parser lives in [ucfcrimes_db](https://github.com/UCF-Crimes/ucfcrimes_db) (`src/crime_log.py`). The old keyword parser survives only in the archived monolith, as `loadcrimes_legacy.py`.

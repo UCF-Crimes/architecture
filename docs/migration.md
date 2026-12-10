@@ -1,40 +1,42 @@
 # From the monolith to separate services
 
-## What the monolith does today
+Until December 2026, one repository, [UCF-Crimes](https://github.com/UCF-Crimes/UCF-Crimes), did everything: it loaded the crime log, posted to social media, imported Orlando PD and OCSO calls, and ran the Discord bot. It was split into the repositories in the [README](../README.md) and retired. Its history stays in the archived repository.
 
-| Monolith file | Job | Split-out replacement |
+## What replaced what
+
+| Monolith | Replacement | What changed |
 |---|---|---|
-| `src/loadcrimes.py` + `src/crime_log.py` | Nightly: download and parse the crime log PDF, geocode new cases, upsert `crimes`, CSV backup. | [ucfcrimes_db](https://github.com/UCF-Crimes/ucfcrimes_db) |
-| `src/notify_case.py` + `src/clients/` | Nightly, after the loader: post the previous day's cases to Instagram, Facebook, Telegram and X. | [ucfcrimes_social](https://github.com/UCF-Crimes/ucfcrimes_social) |
-| `src/orlando_orange.py` | Every 10 minutes: refresh Orlando PD and OCSO calls, prewarm `geocode_cache`. Daily CSV backup. | [regional-importer](https://github.com/UCF-Crimes/regional-importer) (no geocode prewarm yet) |
-| `src/main.py`, `src/sendcrimes.py`, `src/image.py`, `src/heatmap.py`, `src/utils.py` | Discord bot: slash commands, the daily UCF post and the hourly Orlando/OCSO heatmaps. | Not split yet |
+| `src/loadcrimes.py`, `src/crime_log.py` | [ucfcrimes_db](https://github.com/UCF-Crimes/ucfcrimes_db) | Same column-based parser. It no longer geocodes or calls Google; it stores the log as printed. |
+| `src/notify_case.py`, `src/clients/` | [ucfcrimes_social](https://github.com/UCF-Crimes/ucfcrimes_social) | Reads `ucf_crimes_geo`; emojis and title words come from the database. |
+| `src/orlando_orange.py` | [regional-importer](https://github.com/UCF-Crimes/regional-importer) | Import only; the Nominatim "prewarm" is gone. |
+| Google Geocoding/Places (UCF), Nominatim + `geocode_cache` (calls) | [central-florida-geocoder](https://github.com/UCF-Crimes/central-florida-geocoder) | Downloaded map data, triggers instead of schedules, one `places` table for names and fixes. |
+| `src/main.py`, `src/sendcrimes.py`, `src/image.py`, `src/heatmap.py`, `src/utils.py` | [ucfcrimes_discord](https://github.com/UCF-Crimes/ucfcrimes_discord) | A clean rewrite: reads the views, renders maps in memory, logs every command. |
+| `src/data/*.json` (emojis, locations, title exceptions) | `crime_emojis`, `places`, `title_words` tables | Edited with SQL instead of code changes. |
 
-## Order of the switch-over
+## How it was switched
 
-The importers and the publisher are independent jobs that only touch the database, so each can replace its monolith counterpart on its own:
+Each job was replaced one at a time, in this order:
+1. Orlando PD and OCSO calls, with the geocoder.
+2. The Discord bot.
+3. The crime log loader and social posting.
 
-1. **Loader**: run `ucfcrimes_db` in place of the monolith's nightly load. Both use the same `crime_log.py` parser and write the same `crimes` rows, so this is a drop-in swap.
-2. **Social posting**: run `ucfcrimes_social` in place of `notify_case.py`, after the loader. Its API clients are the same files as the monolith's.
-3. **Orlando/OCSO**: run `regional-importer` in place of `orlando_orange.py`. It first needs the geocode prewarm, or the hourly heatmap has to geocode every location itself and runs into the geocoder's rate limit.
-4. **Discord bot**: last, once the monolith is only the bot (below).
-5. **Website**: reads the database; it doesn't depend on any of the above being split.
+Before each switch, the replacement's output was compared with the monolith's:
+- **Parser:** the same 107 cases from the live PDF.
+- **Geocoder:** a median of 13 m from the Google coordinates for UCF addresses.
+- **Emojis:** identical for all 997 titles in the database.
+- **Place names:** the same name for 403 of 424 addresses.
 
-Never run a split-out job and its monolith counterpart at the same time. They write the same rows, and the publisher would post every case twice.
+A split-out job and its monolith counterpart never ran at the same time, since both would write the same rows and posts would go out twice.
 
-## Why Discord is the hard part
+## Lessons
 
-The other parts each do one thing to one table. The Discord bot touches nearly everything:
+- **Store data as published, and compute the rest separately.** The old loader stored Google's coordinates in `crimes`, and the old call geocoding depended on rebuilding the exact search text in each reader. Keeping raw tables raw, with one geocoder and views on top, removed both problems.
+- **Configuration that changes belongs in the database.** Place names, emojis and title words used to be JSON copied into several repositories, so a fix needed code changes in each.
+- **Log every row that's skipped.** For years the old parser dropped or mangled rows silently ([parser.md](parser.md)).
 
-- **It reads every table.** `/crimes`, `/locations` and `/heatmap` query `crimes`; the hourly report reads `orlando_crimes` and `orange_crimes`; the hourly heatmap reads and writes `geocode_cache`.
-- **It owns two schedules.** A loop inside the bot posts the daily UCF summary and, every hour, the Orlando and OCSO call lists with heatmaps. Splitting the bot means either keeping that schedule in the bot or moving the posts into jobs that post through a Discord webhook.
-- **It depends on the Orlando/OCSO pipeline being on time.** The hourly heatmap is only good if the calls were imported and their locations geocoded in the last hour; today that works because the same codebase does both.
-- **It renders images.** Case images, campus heatmaps and the hourly heatmap use the map renderer (`image.py`, `heatmap.py`) and the CARTO tile key, which the social publisher also has its own copy of.
-- **It shares helpers** (`utils.py`: titles, emojis, place names, geocoding) with the loader, so a split bot needs its own copy or a shared package.
+## Still to clean up
 
-A reasonable path is to make the monolith *become* the Discord bot: once the loader, publisher and regional importer run from their own repositories, delete `loadcrimes.py`, `notify_case.py` and `orlando_orange.py` from it, and what remains is the bot.
-
-## Before the monolith can lose a job
-
-- The replacement has been run alongside in a dry-run or read-only mode and its output compared (the parser port was checked this way: same 107 cases from the live PDF).
-- It logs to the journal with levels (all repositories use the same `logging_setup.py`).
-- It's monitored: the run finishing, its result, and errors logged.
+- Archive the UCF-Crimes repository.
+- Fill in `places` for the remaining unplaced campus lots and buildings. Then drop `crimes.place/lat/lng` and the fallback to them in `ucf_crimes_geo`.
+- Drop `geocode_cache` and `crimes_copy`.
+- Add `timestamptz` columns for dates ([database.md](database.md#conventions-and-planned-changes)).
