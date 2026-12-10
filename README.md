@@ -27,11 +27,11 @@ flowchart LR
         regional[regional-importer<br>every 10 min]
     end
 
-    subgraph pg[PostgreSQL]
-        raw[(crimes<br>orlando_crimes<br>orange_crimes)]
-        loc[(locations +<br>places)]
-        lookups[(crime_emojis<br>title_words)]
-        views[[views:<br>ucf_crimes_geo<br>orlando_calls_geo<br>orange_calls_geo]]
+    subgraph pg["One PostgreSQL database"]
+        raw["Raw tables<br>crimes · orlando_crimes · orange_crimes"]
+        loc["Location tables<br>*_locations · places"]
+        lookups["Lookup tables, edited by hand<br>crime_emojis · title_words"]
+        views[["Views<br>ucf_crimes_geo · orlando_calls_geo · orange_calls_geo"]]
     end
 
     geocoder[central-florida-geocoder<br>always on]
@@ -46,7 +46,6 @@ flowchart LR
     opd --> regional
     ocso --> regional
     regional --> raw
-    db -. owns .-> lookups
     raw -- "trigger: NOTIFY geocode" --> geocoder
     county --> geocoder
     osm --> geocoder
@@ -63,7 +62,7 @@ flowchart LR
     discord --> server[Discord server]
 ```
 
-**The database is the only thing the parts share.** No part calls another directly, so each can be deployed, restarted or replaced on its own:
+**One database is the only thing the parts share.** The boxes inside it are groups of tables in the same PostgreSQL database, not separate databases. No part calls another directly, so each can be deployed, restarted or replaced on its own:
 - **Importers** write the raw tables, exactly as each source publishes. They do no geocoding.
 - **Triggers** on the raw tables notify the geocoder whenever rows arrive or a location changes. It places new locations within seconds.
 - **Readers** use the views. The views join each record to its coordinates and the text to show for its location, and they hold every fallback rule.
