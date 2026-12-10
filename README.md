@@ -30,7 +30,7 @@ flowchart LR
     subgraph pg["One PostgreSQL database"]
         raw["Raw tables<br>crimes · orlando_crimes · orange_crimes"]
         loc["Location tables<br>*_locations · places"]
-        lookups["Lookup tables<br>crime_emojis · title_words"]
+        lookups["Lookup tables, edited by hand<br>crime_emojis · title_words"]
         views[["Views<br>ucf_crimes_geo · orlando_calls_geo · orange_calls_geo"]]
     end
 
@@ -46,7 +46,6 @@ flowchart LR
     opd --> regional
     ocso --> regional
     regional --> raw
-    db -. owns .-> lookups
     raw -- "trigger: NOTIFY geocode" --> geocoder
     county --> geocoder
     osm --> geocoder
