@@ -18,7 +18,6 @@ Written by ucfcrimes_db.
 | `disposition` | varchar | `OPEN`, `CLOSED`, `INACTIVE`, `ARREST - ADULT`, `EXC CLR - ADULT`, `REPORT`, `UNFOUNDED`, … Updated on every run while the case is still in the log. |
 | `address` | varchar | Location as printed. The key into `ucf_locations`. |
 | `report_dt`, `start_dt`, `end_dt` | varchar | ISO 8601 text (`2026-12-09T14:04:00Z`): when it was reported, and the "occurred between" range. |
-| `place`, `lat`, `lng` | | **Legacy.** Set by the monolith's Google geocoding, and no longer written. Read only by `ucf_crimes_geo`, as a fallback for addresses the geocoder can't place yet. |
 
 ### `orlando_crimes`: Orlando PD active calls
 
@@ -48,15 +47,16 @@ See [geocoding.md](geocoding.md) for how they're filled.
 |---|---|
 | `ucf_locations`, `orlando_locations`, `orange_locations` | One row per distinct location text as published. Each row holds the parsed parts (`kind`, `number`, `street`, `cross_street`), a readable `display` (e.g. `5500 block of Estabrook Woods Dr`), `lat`/`lng`, `precision` (`exact`, `block`, `intersection`, `street`, `place`), `method`, `status` (`located`, `not_found`, `unmappable`), and `place_id`. |
 | `places` | Hand-maintained names and corrections: campus buildings and lots, landmarks, one-off fixes. Edited with SQL; changes take effect by themselves. |
+| `street_aliases` | Street names a source uses that no map has, and the street they mean (UCF PD's `RESEARCH PARK` is Research Pkwy). Edited with SQL like `places`. |
 | `ref_address_points`, `ref_street_segments`, `ref_street_nodes`, `ref_loads` | Downloaded map data (county GIS, OpenStreetMap, Census TIGER) and when each source was last loaded. |
 
 ## Views: what readers use
 
-Owned by the geocoder. Each joins the raw table to its location row and place, so readers never join or apply fallback rules themselves.
+Owned by the geocoder. Each joins the raw table to its location row and place, so readers never join or decide which name to show themselves.
 
 | View | Columns readers use |
 |---|---|
-| `ucf_crimes_geo` | every `crimes` column, plus `lat`, `lng` and `place`: the place name, else the legacy stored name, else the address |
+| `ucf_crimes_geo` | every `crimes` column, plus `lat`, `lng` and `place`: the place name, else the cleaned address. No coordinates when the geocoder couldn't place it |
 | `orlando_calls_geo` | `incident`, `time`, `description`, `location`, `district`, `lat`, `lng`, `place` |
 | `orange_calls_geo` | `incident`, `time`, `description`, `location`, `sector`, `zone`, `rd`, `lat`, `lng`, `place` |
 
@@ -79,18 +79,18 @@ All of these are edited with SQL; no code change or redeploy is needed. ucfcrime
 |---|---|---|
 | `crimes` | ucfcrimes_db | geocoder; Discord bot (`/crimes all` counts) |
 | `orlando_crimes`, `orange_crimes` | regional-importer | geocoder |
-| location tables, `places`, `ref_*` | geocoder (`places` also by hand) | views; Discord bot reads `places` for `/locations` |
+| location tables, `places`, `street_aliases`, `ref_*` | geocoder (`places` and `street_aliases` also by hand) | views; Discord bot reads `places` for `/locations` |
 | views | (defined by the geocoder) | ucfcrimes_social, Discord bot, website |
 | `crime_emojis`, `title_words` | ucfcrimes_db `--setup`, then by hand | ucfcrimes_social, Discord bot |
-| `geocode_cache` | nothing (legacy) | nothing |
+| `archive.*` | moved there once, when the monolith was retired | nothing |
 
 Each part connects with its own database role that can do only what this table says. Importers can't touch location tables; readers can only `SELECT`.
 
 ## Conventions and planned changes
 
 - Each importer backs up its tables to CSV once a day.
-- **Dates are text** in a fixed format per source, and each reader parses them. Adding `timestamptz` columns, filled by the importers, is the next worthwhile schema change.
-- **Leftovers to drop:**
-  - `crimes.place/lat/lng`, once the geocoder (with `places`) covers the remaining campus lots and buildings;
-  - `geocode_cache`;
-  - `crimes_copy`, a one-off backup.
+- **Dates are text** in a fixed format per source, exactly as published, and each reader parses them. Parsed timestamps belong in the views, not new columns in the raw tables, so the raw tables keep only what was published.
+- **The `archive` schema** holds what was moved out when the monolith was retired, readable only by the database admin:
+  - `archive.crimes_legacy_geo`: the coordinates and place names the monolith got from Google for each UCF case (`case_id`, `address`, `place`, `lat`, `lng`). `crimes` no longer has those columns, and nothing reads them.
+  - `archive.geocode_cache`: the monolith's Nominatim cache for Orlando PD / OCSO calls.
+  - `archive.crimes_copy`: a one-off backup from before the parser repair.

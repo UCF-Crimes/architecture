@@ -44,6 +44,8 @@ The first method that works wins, and every result must fall inside the source's
 4. **Intersection:** where the two streets' shapes meet.
 5. **Street only:** the street's middle. For UCF, only a nearby copy of a street counts, so a common street name can't land across town.
 
+**UCF PD types addresses by hand**, with typos and odd formats (`GEMINI N BLVD`, `ALAFAYA TR`, `PIXYS LN`, `CENTARUS/ ALAFAYA`). For UCF, a location that isn't found, lands far from campus, or is less precise than it should be is tried again with near-miss street names from the map data: one typo or swapped letters, another street type, a missing type, joined words, a misplaced direction. A correction only counts if it lands near an Orlando-area campus, and a corrected intersection must be a real crossing. The `method` says what it was read as, e.g. `county address, read as PYXIS LN`. These rules replaced what Google used to guess.
+
 The result records its `precision` and `method`, so readers can treat a block or street-only point as approximate. A location that can't be mapped at all (`Restricted Address`) is marked `unmappable`, and one that no method placed is `not_found`.
 
 Map data: Orange County GIS address points and street segments (the most precise inside the county), OpenStreetMap addresses and streets, and Census TIGER street ranges (which also cover the neighbouring counties). It's all downloaded, so geocoding needs no online service and has no rate limits.
@@ -55,5 +57,6 @@ Map data: Orange County GIS address points and street segments (the most precise
 - **Rename:** `UPDATE places SET name = '…'`. It shows at once, because the views look names up when read.
 - **Fix one wrong location:** add an `exact` row with its coordinates. The trigger on `places` makes the geocoder redo the affected locations within seconds.
 - **Name a campus building:** add a `fuzzy` row with its address and name.
+- **A street name no map has** (UCF PD's `RESEARCH PARK` for Research Pkwy): add a row to `street_aliases`. The geocoder redoes the locations that use it.
 
-Most UCF addresses that aren't placed yet are campus lots and buildings. Adding them to `places` is how the view's legacy fallback to the old Google coordinates goes away.
+Every coordinate comes from the geocoder. A UCF case it can't place (about 20 of 2,877: off-campus addresses outside the map data, a few lots OpenStreetMap doesn't have) has no coordinates and shows its address. A `places` row fixes one.

@@ -22,7 +22,7 @@ Each job was replaced one at a time, in this order:
 
 Before each switch, the replacement's output was compared with the monolith's:
 - **Parser:** the same 107 cases from the live PDF.
-- **Geocoder:** a median of 13 m from the Google coordinates for UCF addresses.
+- **Geocoder:** a median of 14 m from the Google coordinates for UCF addresses. Where they disagreed by more than 3 km, the geocoder was usually right: Google had put campus lots in Illinois, Texas and Switzerland, or at the Orlando city centre when it found nothing.
 - **Emojis:** identical for all 997 titles in the database.
 - **Place names:** the same name for 403 of 424 addresses.
 
@@ -34,9 +34,13 @@ A split-out job and its monolith counterpart never ran at the same time, since b
 - **Configuration that changes belongs in the database.** Place names, emojis and title words used to be JSON copied into several repositories, so a fix needed code changes in each.
 - **Log every row that's skipped.** For years the old parser dropped or mangled rows silently ([parser.md](parser.md)).
 
-## Still to clean up
+## Finishing the split
 
-- Archive the UCF-Crimes repository.
-- Fill in `places` for the remaining unplaced campus lots and buildings. Then drop `crimes.place/lat/lng` and the fallback to them in `ucf_crimes_geo`.
-- Drop `geocode_cache` and `crimes_copy`.
-- Add `timestamptz` columns for dates ([database.md](database.md#conventions-and-planned-changes)).
+- The UCF-Crimes repository is archived, read-only, with a README pointing here.
+- Google is gone. The geocoder's parser rules, `places` (campus lots and landmarks from OpenStreetMap) and `street_aliases` now place all but about 20 of the 200 UCF addresses that used to rely on Google alone; those have no map point rather than a guessed one.
+- `crimes.place/lat/lng`, `geocode_cache` and `crimes_copy` moved to the `archive` schema ([database.md](database.md#conventions-and-planned-changes)), so `crimes` holds only the crime log as published.
+
+## What's left
+
+- Coordinates for the few campus spots OpenStreetMap doesn't have (the E lots, the baseball field lot), as `places` rows.
+- Place names that change over time (a business renamed, the stadium) show the current name for old cases too; a dated history of names would fix that if the website's archive needs it.
